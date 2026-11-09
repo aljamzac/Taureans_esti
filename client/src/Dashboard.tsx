@@ -26,7 +26,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 const st = (i: number) => ({ '--i': i } as CSSProperties);
 
 // Month calendar with colored dots, a day detail and the upcoming list
-export function CalendarView({ events }: { events: any[] }) {
+export function CalendarView({ events, onPickDay }: { events: any[]; onPickDay?: (d: string) => void }) {
   const [m, setM] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [pick, setPick] = useState('');
   const today = ymd(new Date());
@@ -45,7 +45,7 @@ export function CalendarView({ events }: { events: any[] }) {
       <div className="calgrid" key={m.getTime()}>
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d} className="caldow">{d}</div>)}
         {cells.map((d, i) => d === null ? <div key={'x' + i} /> : <button type="button" key={d} style={st(i)}
-          className={'calday' + (d === today ? ' today' : '') + (d === pick ? ' picked' : '')} onClick={() => setPick(d === pick ? '' : d)}>
+          className={'calday' + (d === today ? ' today' : '') + (d === pick ? ' picked' : '')} onClick={() => { setPick(d === pick ? '' : d); onPickDay?.(d); }}>
           <span>{Number(d.slice(8))}</span>
           <i>{on(d).slice(0, 3).map(e => <u key={e.id} style={{ background: (CATS[e.category] || CATS.event).color }} />)}</i>
         </button>)}
@@ -146,27 +146,34 @@ export function AdminCalendar() {
   const [events, setEvents] = useState<any[]>([]); const [f, setF] = useState<any>({ category: 'event' }); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
   const load = () => api('/calendar').then(setEvents).catch((x: any) => setErr(x.message));
   useEffect(() => { load(); }, []);
+  const [editId, setEditId] = useState<number | null>(null);
   const add = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setOk('');
-    try { await api('/admin/calendar', 'POST', f); setF({ category: f.category }); setOk('Event added to the academic calendar.'); load(); }
-    catch (x: any) { setErr(x.message); }
+    try {
+      if (editId) await api('/admin/calendar/' + editId, 'PUT', f); else await api('/admin/calendar', 'POST', f);
+      setOk(editId ? 'Event updated. Students see the change on their dashboard.' : 'Event added to the academic calendar.');
+      setF({ category: f.category }); setEditId(null); load();
+    } catch (x: any) { setErr(x.message); }
   };
+  const edit = (ev: any) => { setErr(''); setOk(''); setEditId(ev.id); setF({ title: ev.title, event_date: String(ev.event_date).slice(0, 10), end_date: ev.end_date ? String(ev.end_date).slice(0, 10) : '', category: ev.category }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const cancel = () => { setEditId(null); setF({ category: f.category }); setErr(''); };
   const del = async (ev: any) => { if (confirm(`Delete “${ev.title}”?`)) { await api('/admin/calendar/' + ev.id, 'DELETE'); load(); } };
   return <>
     <form className="panel form" onSubmit={add}>
+      {editId && <div className="editbar" style={{ gridColumn: '1 / -1' }}><i className="fa-solid fa-pen-to-square" /> Editing an event. Change the details below, then press <b>Save changes</b>.</div>}
       <div style={{ gridColumn: 'span 2' }}><label>Event title</label><input required maxLength={150} value={f.title || ''} onChange={e => setF({ ...f, title: e.target.value })} placeholder="e.g. Midterm Examinations" /></div>
       <div><label>Start date</label><input type="date" required value={f.event_date || ''} onChange={e => setF({ ...f, event_date: e.target.value })} /></div>
       <div><label>End date (optional)</label><input type="date" min={f.event_date || undefined} value={f.end_date || ''} onChange={e => setF({ ...f, end_date: e.target.value })} /></div>
       <div><label>Category</label><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>
         {Object.entries(CATS).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</select></div>
-      <button>Add event</button>
+      <div className="row"><button>{editId ? 'Save changes' : 'Add event'}</button>{editId && <button type="button" className="sec" onClick={cancel}>Cancel</button>}</div>
     </form>
     {err && <div className="err">{err}</div>}{ok && <div style={{ color: '#13632f', marginBottom: 10 }}>{ok}</div>}
-    <div className="panel"><h3>Preview</h3><CalendarView events={events} /></div>
+    <div className="panel"><h3>Preview <small style={{ fontWeight: 400 }}>· click a day to start a new event on that date</small></h3><CalendarView events={events} onPickDay={d => { if (!editId) setF({ ...f, event_date: d }); }} /></div>
     <div className="panel"><table><thead><tr><th>Date</th><th>Event</th><th>Category</th><th /></tr></thead><tbody>
       {events.map(e => <tr key={e.id}><td>{range(e)}</td><td><b>{e.title}</b></td>
         <td><u className="catdot" style={{ background: (CATS[e.category] || CATS.event).color }} /> {(CATS[e.category] || CATS.event).label}</td>
-        <td><button className="bad sm" onClick={() => del(e)}>Delete</button></td></tr>)}
+        <td className="row"><button className="sec sm" onClick={() => edit(e)}><i className="fa-solid fa-pen" /> Edit</button><button className="bad sm" onClick={() => del(e)}>Delete</button></td></tr>)}
       {!events.length && <tr><td colSpan={4}>No events yet. Add the semester dates, exams and holidays above.</td></tr>}</tbody></table></div>
   </>;
 }

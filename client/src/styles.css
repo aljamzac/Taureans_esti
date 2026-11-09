@@ -704,3 +704,8 @@ aside button:hover .navico{transform:scale(1.18)}
 .reqbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .dategrp td{background:var(--g1);color:var(--g9);font-weight:700;font-size:13px;padding:9px 10px;border-top:2px solid #c9dccf}
 .dategrp i{color:var(--g5);margin-right:6px}.dategrp .chip{margin-left:8px;background:#fff}
+
+.editbar{background:#fff8e1;border:1px solid #f0d78a;border-left:5px solid #e0a800;border-radius:8px;padding:9px 14px;font-size:14px;color:#6b5200}
+.editbar i{margin-right:6px}
+
+.login .copyright{display:block;margin-top:6px;color:#8a9a90;font-size:12px}

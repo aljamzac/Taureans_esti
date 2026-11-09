@@ -171,6 +171,6 @@ export function MySubjects() {
   const total = (list || []).reduce((a, s) => a + Number(s.units), 0);
   return <><h2>My Enrolled Subjects</h2>{term?.active && <p className="termchip"><i className="fa-solid fa-calendar-check" /> {term.active.label}</p>}<div className="panel"><table><thead><tr><th>Code</th><th>Subject</th><th>Semester</th><th>Units</th><th>Teacher</th></tr></thead><tbody>
     {(list || []).map(s => <tr key={s.id}><td>{s.subject_code}</td><td>{s.subject_title}</td><td>{s.semester}</td><td>{s.units}</td><td>{s.teacher_name || <small>To be assigned</small>}</td></tr>)}
-    {list && !list.length && <tr><td colSpan={5}>No subjects enrolled yet. Please contact the admin.</td></tr>}</tbody></table>
+    {list && !list.length && <tr><td colSpan={5}>No subjects enrolled yet. Please contact the Registrar.</td></tr>}</tbody></table>
     {!!total && <p><b>Total units: {total}</b></p>}</div></>;
 }

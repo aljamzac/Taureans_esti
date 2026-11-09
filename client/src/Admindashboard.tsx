@@ -61,7 +61,7 @@ export function AdminDashboard({ stats, students, teachers, subjects, reqs, go }
     <div className="hero panel anim adhero">
       <span className="orb o1" /><span className="orb o2" />
       <div className="herotext"><small>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</small>
-        <h3>{greeting()}, Administrator</h3>
+        <h3>{greeting()}, Registrar</h3>
         <small>{pendingAll ? `${pendingAll} request(s) are waiting for your review.` : 'Everything is up to date. No pending requests.'}</small>
         {term?.active && <small className="adterm"><i className="fa-solid fa-calendar-check" aria-hidden="true" /> Active term: <b>{term.active.label}</b></small>}</div>
       <div className="qacts">{actions.map(([ic, label, tab]) => <button key={tab} type="button" className="qbtn" onClick={() => go(tab)}><i className={'fa-solid ' + ic} aria-hidden="true" />{label}</button>)}</div>

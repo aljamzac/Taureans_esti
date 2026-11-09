@@ -2,15 +2,27 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import path from 'path';
+import fs from 'fs';
 import { db, initDb } from './db';
 
+const PROD = process.env.NODE_ENV === 'production';
 const SECRET = process.env.JWT_SECRET || 'dev-secret';
+if (PROD && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 24 || process.env.JWT_SECRET === 'dev-secret')) {
+  console.error('JWT_SECRET is missing or too short. Set a long random value (24+ characters) in server/.env before running in production.'); process.exit(1);
+}
 const COURSES = ['BS Criminology', 'BS Information Systems', 'BS Computer Science', 'BS Marine Transportation', 'BS Tourism Management'];
 const YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
 const SEMESTERS = ['First Semester', 'Second Semester', 'Summer'];
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.set('trust proxy', 1);   // the site runs behind Nginx, so the real visitor IP is used for the login limiter
+app.use((_q, res, next) => {   // basic security headers
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Referrer-Policy', 'same-origin');
+  if (PROD) res.setHeader('Strict-Transport-Security', 'max-age=15552000'); next();
+});
+// In production the site and the API share one address, so other websites are not allowed unless CORS_ORIGIN lists them
+app.use(cors(PROD ? { origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(x => x.trim()) : false } : undefined));
+app.use(express.json({ limit: '1mb' }));
 
 type Role = 'admin' | 'teacher' | 'student';
 interface AuthReq extends Request { user?: { code: string; role: Role } }
@@ -38,16 +50,25 @@ const activeTerm = async () => {
 };
 
 // ---- Auth ----
+// Too many wrong passwords for the same ID from the same place: wait 15 minutes
+const tries = new Map<string, { n: number; since: number }>();
+setInterval(() => { const now = Date.now(); for (const [k, v] of tries) if (now - v.since > 15 * 60e3) tries.delete(k); }, 5 * 60e3).unref();
 app.post('/api/login', w(async (req, res) => {
   const { code, password } = req.body;
+  const key = `${req.ip}|${String(code || '').toLowerCase()}`; const t = tries.get(key);
+  if (t && t.n >= 8 && Date.now() - t.since < 15 * 60e3) return res.status(429).json({ error: 'Too many wrong attempts. Please wait 15 minutes and try again.' });
   const [rows]: any = await db.query('SELECT * FROM users WHERE code=?', [code]);
   const u = rows[0];
-  if (!u || !(await bcrypt.compare(password || '', u.password))) return res.status(401).json({ error: 'Wrong ID or password' });
-  let name = 'Administrator';
+  if (!u || !(await bcrypt.compare(password || '', u.password))) {
+    const cur = tries.get(key); tries.set(key, cur && Date.now() - cur.since < 15 * 60e3 ? { n: cur.n + 1, since: cur.since } : { n: 1, since: Date.now() });
+    return res.status(401).json({ error: 'Wrong ID or password' });
+  }
+  tries.delete(key);
+  let name = 'Registrar';
   if (u.role !== 'admin') {
     const tbl = u.role === 'student' ? 'students WHERE student_id' : 'teachers WHERE teacher_id';
     const rec = (await db.query(`SELECT full_name FROM ${tbl}=?`, [u.code]) as any)[0][0];
-    if (!rec) return res.status(401).json({ error: 'No record found for this ID. Please contact the admin.' });
+    if (!rec) return res.status(401).json({ error: 'No record found for this ID. Please contact the Registrar.' });
     name = rec.full_name;
   }
   res.json({ token: jwt.sign({ code: u.code, role: u.role }, SECRET, { expiresIn: '8h' }), user: { code: u.code, role: u.role, name } });
@@ -515,7 +536,7 @@ app.post('/api/student/evaluations', S, w(async (req, res) => {
   if (!Array.isArray(ratings) || ratings.length !== 5 || !ratings.every((n: any) => Number.isInteger(n) && n >= 1 && n <= 5))
     return res.status(400).json({ error: 'Please answer every question.' });
   const period = await openPeriod();
-  if (!period) return res.status(403).json({ error: 'Teacher evaluation is closed right now. Please wait until the admin opens it.' });
+  if (!period) return res.status(403).json({ error: 'Teacher evaluation is closed right now. Please wait until the Registrar opens it.' });
   const code = String(subject_code).trim().toUpperCase();
   const conn = await db.getConnection();
   try {
@@ -564,13 +585,23 @@ app.delete('/api/admin/announcements/:id', A, w(async (req, res) => {
 app.get('/api/calendar', ANY, w(async (_q, res) => res.json((await db.query(
   `SELECT id, title, category, DATE_FORMAT(event_date,'%Y-%m-%d') AS event_date, DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date
    FROM calendar_events ORDER BY calendar_events.event_date, id`) as any)[0])));
-app.post('/api/admin/calendar', A, w(async (req, res) => {
-  const title = String(req.body.title || '').trim(); const date = String(req.body.event_date || ''); const end = String(req.body.end_date || '') || null;
-  const category = CATEGORIES.includes(req.body.category) ? req.body.category : 'event';
+const readEvent = (body: any) => {
+  const title = String(body.title || '').trim(); const date = String(body.event_date || '').slice(0, 10); const end = String(body.end_date || '').slice(0, 10) || null;
+  const category = CATEGORIES.includes(body.category) ? body.category : 'event';
   const okDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
-  if (!title || !okDate(date)) return res.status(400).json({ error: 'Enter an event title and a date.' });
-  if (end && (!okDate(end) || end < date)) return res.status(400).json({ error: 'The end date must be on or after the start date.' });
-  await db.query('INSERT INTO calendar_events(title,event_date,end_date,category) VALUES(?,?,?,?)', [title.slice(0, 150), date, end, category]);
+  if (!title || !okDate(date)) return { error: 'Enter an event title and a date.' };
+  if (end && (!okDate(end) || end < date)) return { error: 'The end date must be on or after the start date.' };
+  return { title: title.slice(0, 150), date, end, category };
+};
+app.post('/api/admin/calendar', A, w(async (req, res) => {
+  const e: any = readEvent(req.body); if (e.error) return res.status(400).json({ error: e.error });
+  await db.query('INSERT INTO calendar_events(title,event_date,end_date,category) VALUES(?,?,?,?)', [e.title, e.date, e.end, e.category]);
+  res.json({ ok: true });
+}));
+app.put('/api/admin/calendar/:id', A, w(async (req, res) => {   // edit an event that is already on the calendar
+  const e: any = readEvent(req.body); if (e.error) return res.status(400).json({ error: e.error });
+  const [r]: any = await db.query('UPDATE calendar_events SET title=?, event_date=?, end_date=?, category=? WHERE id=?', [e.title, e.date, e.end, e.category, req.params.id]);
+  if (!r.affectedRows) return res.status(404).json({ error: 'Event not found.' });
   res.json({ ok: true });
 }));
 app.delete('/api/admin/calendar/:id', A, w(async (req, res) => {
@@ -762,7 +793,19 @@ app.delete('/api/admin/terms/:id', A, w(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Serve the built website (client/dist) from the same server, so one address does everything
+const DIST = process.env.CLIENT_DIST || path.resolve(process.cwd(), '../client/dist');
+if (fs.existsSync(path.join(DIST, 'index.html'))) {
+  app.use('/assets', express.static(path.join(DIST, 'assets'), { maxAge: '1y', immutable: true }));
+  app.use(express.static(DIST, { setHeaders: (res, file) => { if (/(index\.html|sw\.js|manifest\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
+  app.use((req, res, next) => req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(DIST, 'index.html')) : next());
+  console.log('Serving the website from', DIST);
+}
+
 initDb().then(async () => {
+  if (PROD) {   // remind the owner to change the first admin password
+    try { const [a]: any = await db.query(`SELECT password FROM users WHERE role='admin' LIMIT 1`); if (a[0] && await bcrypt.compare('admin123', a[0].password)) console.warn('WARNING: the admin password is still "admin123". Log in and change it now.'); } catch { /* ignore */ }
+  }
   for (const q of [CRED_TABLE, ASSESS_TABLE, GRADE_SUB_TABLE]) { try { await db.query(q); } catch (e: any) { console.error('[startup] could not create a table:', e.sqlMessage || e.message); } }   // a problem here must not stop the server
   try { await db.query('ALTER TABLE academic_credential_requests MODIFY remarks TEXT NULL'); } catch { /* already done */ }
   let oldGrades = false;   // grades entered before the class grade sheet existed count as submitted

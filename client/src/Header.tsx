@@ -92,7 +92,7 @@ export function AdminBell({ reqs, onOpen }: { reqs: any[]; onOpen: (target: 'doc
 }
 
 const ROLE: Record<string, { label: string; icon: string }> = {
-  admin: { label: 'Administrator', icon: 'fa-user-shield' }, teacher: { label: 'Teacher', icon: 'fa-chalkboard-user' }, student: { label: 'Student', icon: 'fa-user-graduate' },
+  admin: { label: 'Registrar', icon: 'fa-user-shield' }, teacher: { label: 'Teacher', icon: 'fa-chalkboard-user' }, student: { label: 'Student', icon: 'fa-user-graduate' },
 };
 
 // Welcome header: greeting, date and time, bell and a profile menu

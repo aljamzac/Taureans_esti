@@ -87,7 +87,7 @@ export function TeacherClasses() {
       <div className="stat anim d2"><b>{courses.length}</b>Course(s)</div>
     </div>
     {!list.length && !err && <div className="panel emptysem"><div className="emptyico">🧑‍🏫</div><h3>No classes yet</h3>
-      <p>The admin has not assigned any subject to you. Once subjects are assigned, they appear here with the enrolled students.</p></div>}
+      <p>The Registrar has not assigned any subject to you. Once subjects are assigned, they appear here with the enrolled students.</p></div>}
     {!!list.length && <div className="classgrid">
       <div className="classlist">
         {courses.length > 1 && <select value={fc} onChange={e => setFc(e.target.value)} aria-label="Filter by course"><option>All</option>{courses.map(c => <option key={c}>{c}</option>)}</select>}

@@ -4,11 +4,12 @@ import { EvalReport, StudentEval } from './Evaluation';
 import { StudentDashboard } from './Dashboard';
 import { StudentCredentials, AdminCredentials } from './Credentials';
 import { CorDocument, CogDocument, parseFees, FeeFields, AssessmentModal, feesToStrings, feesToNumbers } from './Documents';
-import { AssignSubjects, TeacherClasses } from './Teacherclasses';
-import { AdminDashboard } from './Admindashboard';
+import { AssignSubjects, TeacherClasses } from './TeacherClasses';
+import { AdminDashboard } from './AdminDashboard';
+import { AdminCalendar, AdminAnnouncements } from './Dashboard';
 import { TeacherGrades } from './TeacherGrades';
 import { groupByDay, dayLabel } from './dateGroups';
-import { SystemSetup } from './Systemsetup';
+import { SystemSetup } from './SystemSetup';
 import { ReleaseSchedule } from './ReleaseSchedule';
 import { useTerm } from './Term';
 import { TopBar, StudentBell, AdminBell } from './Header';
@@ -34,6 +35,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
     <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" required />
     <button className="full">Log in</button>{err && <div className="err" role="alert">{err}</div>}
     <small style={{ display: 'block', marginTop: 14, color: '#678' }}>Murallon, Boac, Marinduque</small>
+    <small className="copyright">© {new Date().getFullYear()} ESTI. All rights reserved.</small>
   </form></div>;
 }
 
@@ -43,7 +45,7 @@ const NAV_ICONS: Record<string, string> = {
   'Evaluations': 'fa-clipboard-check', 'Requests': 'fa-inbox', 'My Subjects': 'fa-book', 'Evaluation': 'fa-star',
   'My Classes': 'fa-people-group', 'Grade Management': 'fa-pen-to-square', 'My Evaluation': 'fa-chart-column',
   'COR': 'fa-file-lines', 'COG': 'fa-file-signature', 'Academic Credentials': 'fa-graduation-cap',
-  'System Setup': 'fa-gears', 'Release Schedule': 'fa-calendar-days', 'Change password': 'fa-key', 'Logout': 'fa-right-from-bracket',
+  'System Setup': 'fa-gears', 'Release Schedule': 'fa-calendar-days', 'Academic Calendar': 'fa-calendar-plus', 'Announcements': 'fa-bullhorn', 'Change password': 'fa-key', 'Logout': 'fa-right-from-bracket',
 };
 const NavIcon = ({ name }: { name: string }) => <i className={'fa-solid navico ' + (NAV_ICONS[name] || 'fa-circle')} aria-hidden="true" />;
 
@@ -55,7 +57,7 @@ function Shell({ user, tabs, subs, labels, tab, setTab, onLogout, children, bell
   }, [tab]);
   return <div className="shell"><aside>
     <div className="brand"><Logo /><div><b>ESTI</b><small>TAUREANS College Information Management Systems</small></div></div>
-    <h3>{user.role.toUpperCase()} PORTAL</h3>
+    <h3>{(user.role === 'admin' ? 'registrar' : user.role).toUpperCase()} PORTAL</h3>
     {tabs.map(t => {
       const kids = subs?.[t] || [];
       const open = kids.length > 0 && opened.includes(t);
@@ -173,7 +175,7 @@ function Admin() {
     <div><label>{label}</label><input value={f[k] || ''} required={req} minLength={k === 'password' ? 6 : undefined} onChange={e => set({ ...f, [k]: e.target.value })} /></div>;
   const user: User = JSON.parse(sessionStorage.getItem('user')!);
   const reqGroups = groupByDay<any>(reqs.filter(r => (rf === 'all' || r.status === rf) && (rt === 'all' || r.type === rt)), r => r.created_at, rnew);
-  const title = tab === 'System Setup' ? '' : tab === 'Release Schedule' ? 'Release Schedule of Academic Credentials' : tab === 'Requests' ? 'Requests' : tab === 'Evaluations' ? 'Teacher Evaluation Report (Anonymous)'
+  const title = tab === 'System Setup' ? '' : tab === 'Academic Calendar' ? 'Academic Calendar (shown to students)' : tab === 'Announcements' ? 'Announcements (shown to students)' : tab === 'Release Schedule' ? 'Release Schedule of Academic Credentials' : tab === 'Requests' ? 'Requests' : tab === 'Evaluations' ? 'Teacher Evaluation Report (Anonymous)'
     : tab === 'Add/Remove Subject' ? 'Add / Remove Subject' : tab === 'Dashboard' ? 'Dashboard' : tab + ' Management';
   const year = sf.year_level || YEARS[0]; const sem = term?.active?.semester || SEMESTERS[0];   // locked to the active term
   const studentPayload = { ...sf, fees: feesToNumbers(sf.fees || {}), year_level: year, semester: sem, password: sf.password ?? sf.student_id ?? '', subject_ids: picked };
@@ -183,7 +185,7 @@ function Admin() {
     String(a.last_name || a.full_name).localeCompare(String(b.last_name || b.full_name)) ||
     String(a.first_name || '').localeCompare(String(b.first_name || '')));
 
-  return <Shell user={user} tabs={['Dashboard', 'Students', 'Teachers', 'Add/Remove Subject', 'Evaluations', 'Requests', 'Release Schedule', 'System Setup']} tab={tab}
+  return <Shell user={user} tabs={['Dashboard', 'Students', 'Teachers', 'Add/Remove Subject', 'Evaluations', 'Requests', 'Release Schedule', 'Academic Calendar', 'Announcements', 'System Setup']} tab={tab}
     setTab={t => { setErr(''); setOk(''); setTab(t); }} onLogout={logout} bell={<AdminBell reqs={reqs} onOpen={t => { setReqTab(t); setTab('Requests'); }} />}>
     <h2>{title}</h2>
 
@@ -256,6 +258,8 @@ function Admin() {
 
     {tab === 'System Setup' && <SystemSetup />}
     {tab === 'Release Schedule' && <ReleaseSchedule />}
+    {tab === 'Academic Calendar' && <AdminCalendar />}
+    {tab === 'Announcements' && <AdminAnnouncements />}
     {tab === 'Add/Remove Subject' && <SubjectsModule subjects={subjects} teachers={teachers} onChange={load} />}
     {tab === 'Evaluations' && <EvalReport path="/admin/evaluations" />}
 
@@ -407,7 +411,7 @@ function Student() {
       <h2>COR (Certificate of Registration)</h2>
       <div className="panel">
         {reqs.some(r => r.type === 'COR' && r.status === 'pending')
-          ? <p>Your COR request is <b>pending</b>. It will appear here once the admin approves it.</p>
+          ? <p>Your COR request is <b>pending</b>. It will appear here once the Registrar approves it.</p>
           : <p>You don't have an approved COR yet. Request one from the Requests page.</p>}
         <button onClick={() => go('Requests')}>Go to Requests</button>
       </div></>}
@@ -424,7 +428,7 @@ function Student() {
       <h2>COG (Certificate of Grades)</h2>
       <div className="panel">
         {reqs.some(r => r.type === 'COG' && r.status === 'pending')
-          ? <p>Your COG request is <b>pending</b>. It will appear here once the admin approves it.</p>
+          ? <p>Your COG request is <b>pending</b>. It will appear here once the Registrar approves it.</p>
           : <p>You don't have an approved COG yet. Request one from the Requests page.</p>}
         <button onClick={() => go('Requests')}>Go to Requests</button>
       </div></>}

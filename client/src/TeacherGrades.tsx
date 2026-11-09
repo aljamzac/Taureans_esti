@@ -66,7 +66,7 @@ export function TeacherGrades() {
     {term?.active && <p className="termchip"><i className="fa-solid fa-calendar-check" /> Grades are recorded for {term.active.label}</p>}
     <div className="panel noprint">
       <b>Select the subject assigned to you</b>
-      {!classes.length && <p><small>No subject is assigned to you in the active term. Ask the admin to assign your subjects.</small></p>}
+      {!classes.length && <p><small>No subject is assigned to you in the active term. Ask the Registrar to assign your subjects.</small></p>}
       <div className="gradepick">{classes.map((c, i) => <button type="button" key={c.id} style={{ animationDelay: i * 0.05 + 's' }} className={'gcard' + (c.id === pick ? ' on' : '')} onClick={() => open(c.id)}>
         <b>{c.subject_code}</b><span>{c.subject_title}</span><small>{c.course} · {c.year_level}</small>
         <small>{c.students.length} student(s) · {c.submitted ? <><i className="fa-solid fa-lock" /> Submitted</> : 'Not submitted'}</small></button>)}</div>

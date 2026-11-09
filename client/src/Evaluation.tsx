@@ -111,7 +111,7 @@ export function EvalReport({ path }: { path: string }) {
 
     {!d.periods.length
       ? <div className="panel emptysem"><div className="emptyico">📊</div><h3>{admin ? 'No evaluation yet' : 'No results yet'}</h3>
-          <p>{admin ? 'Start an evaluation above. Results will appear here as students submit.' : 'Your results appear here after the admin ends an evaluation period. They stay hidden while students are still submitting, to keep them anonymous.'}</p></div>
+          <p>{admin ? 'Start an evaluation above. Results will appear here as students submit.' : 'Your results appear here after the Registrar ends an evaluation period. They stay hidden while students are still submitting, to keep them anonymous.'}</p></div>
       : <>
         <div className="row noprint" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <b>Evaluation period:</b>
@@ -213,7 +213,7 @@ export function StudentEval() {
     {opts.period ? <button onClick={reset}>Evaluate another teacher</button> : <p><small>The evaluation period has now ended.</small></p>}</div></>;
 
   if (!opts.period) return <><h2>Teacher Evaluation</h2><div className="panel emptysem"><div className="emptyico">🔒</div>
-    <h3>Evaluation is closed</h3><p>The admin has not opened the teacher evaluation right now. You will see an announcement on your dashboard when it opens.</p>
+    <h3>Evaluation is closed</h3><p>The Registrar has not opened the teacher evaluation right now. You will see an announcement on your dashboard when it opens.</p>
     {err && <div className="err">{err}</div>}</div></>;
 
   const banner = <div className="evbanner"><span className="livepill on"><i />OPEN</span><span><b>{opts.period.label}</b> · your answers are anonymous</span></div>;
@@ -229,7 +229,7 @@ export function StudentEval() {
 
   return <><h2>Teacher Evaluation</h2>{stepper}{banner}
     <form className="panel" onSubmit={review}>
-      <p><small>The admin and the teacher will only see the ratings and comment, never your name or ID.</small></p>
+      <p><small>The Registrar and the teacher will only see the ratings and comment, never your name or ID.</small></p>
       <div className="form">
         <div><label>Teacher</label><select value={tid} onChange={e => { setTid(e.target.value); setCode(''); setTitle(''); }}>
           <option value="">Choose a teacher…</option>
